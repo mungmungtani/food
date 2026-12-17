@@ -1,0 +1,599 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>오늘 뭐 먹지? — 매일 음식 추천 & 룰렛</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts (Noto Sans KR & Inter) -->
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;700;800&family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet" />
+  <!-- Font Awesome -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
+  <style>
+    body {
+      font-family: 'Noto Sans KR', 'Inter', sans-serif;
+      background-color: #fffaf5;
+      color: #1c1917;
+    }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+    /* 메뉴 카드 호버 */
+    .menu-card {
+      transition: transform 0.2s ease, box-shadow 0.2s ease;
+    }
+    .menu-card:hover {
+      transform: translateY(-3px);
+      box-shadow: 0 12px 24px -8px rgba(234, 88, 12, 0.15);
+    }
+
+    /* 룰렛 포인터 */
+    .roulette-pointer {
+      width: 0;
+      height: 0;
+      border-left: 14px solid transparent;
+      border-right: 14px solid transparent;
+      border-top: 26px solid #1c1917;
+      filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.25));
+    }
+
+    /* 룰렛 버튼 */
+    .spin-btn {
+      background: linear-gradient(135deg, #f97316 0%, #ea580c 100%);
+      box-shadow: 0 6px 18px rgba(234, 88, 12, 0.35);
+      transition: transform 0.15s ease, box-shadow 0.15s ease;
+    }
+    .spin-btn:hover:not(:disabled) {
+      transform: translateY(-1px);
+      box-shadow: 0 8px 22px rgba(234, 88, 12, 0.45);
+    }
+    .spin-btn:active:not(:disabled) {
+      transform: scale(0.97);
+    }
+    .spin-btn:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- 상단 헤더 -->
+  <header class="sticky top-0 z-30 bg-white/90 backdrop-blur-md border-b border-orange-100">
+    <div class="max-w-5xl mx-auto px-4 py-4 flex items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-2xl bg-orange-500 text-white flex items-center justify-center shadow-sm">
+          <i class="fa-solid fa-utensils text-lg"></i>
+        </div>
+        <div>
+          <h1 class="text-lg sm:text-xl font-black tracking-tight text-stone-900">오늘 뭐 먹지?</h1>
+          <p class="text-[11px] sm:text-xs font-medium text-stone-500" id="today-date">날짜 불러오는 중...</p>
+        </div>
+      </div>
+      <button
+        onclick="shuffleTodayMenu()"
+        class="px-3.5 py-2 rounded-xl bg-orange-50 hover:bg-orange-100 text-orange-700 border border-orange-200 text-xs sm:text-sm font-bold transition flex items-center gap-1.5"
+        title="오늘 추천 대신 다른 조합으로 다시 뽑기"
+      >
+        <i class="fa-solid fa-shuffle"></i>
+        <span>다시 뽑기</span>
+      </button>
+    </div>
+  </header>
+
+  <main class="max-w-5xl mx-auto w-full px-4 py-6 sm:py-8 flex-1 space-y-10">
+
+    <!-- 1. 카테고리 선택 섹션 -->
+    <section class="space-y-4">
+      <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
+        <div>
+          <span class="inline-block px-2.5 py-0.5 rounded-full bg-orange-100 text-orange-700 text-[11px] font-bold mb-1">
+            매일 자정 자동 업데이트
+          </span>
+          <h2 class="text-xl sm:text-2xl font-black text-stone-900">오늘의 카테고리별 추천 (각 4선)</h2>
+          <p class="text-xs sm:text-sm text-stone-500 mt-0.5">원하는 음식 종류를 누르면 오늘의 추천 메뉴 4개가 표시됩니다.</p>
+        </div>
+      </div>
+
+      <!-- 카테고리 탭 버튼 -->
+      <div id="category-tabs" class="flex gap-2 overflow-x-auto no-scrollbar pb-1" role="tablist"></div>
+
+      <!-- 선택된 카테고리의 메뉴 4개 그리드 -->
+      <div id="menu-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5"></div>
+    </section>
+
+    <!-- 2. 랜덤 룰렛 섹션 -->
+    <section class="bg-white rounded-3xl border border-orange-100 shadow-sm p-5 sm:p-8 space-y-6">
+      <div class="text-center space-y-1.5">
+        <span class="inline-block px-3 py-0.5 rounded-full bg-stone-900 text-white text-[11px] font-bold">
+          결정 장애 해결사
+        </span>
+        <h2 class="text-xl sm:text-2xl font-black text-stone-900">랜덤 메뉴 룰렛</h2>
+        <p class="text-xs sm:text-sm text-stone-500">아래에서 룰렛 대상을 선택하고 힘차게 돌려보세요!</p>
+      </div>
+
+      <!-- 룰렛 대상 전환 버튼 -->
+      <div class="flex flex-col items-center gap-3">
+        <div class="text-xs font-bold text-stone-600">룰렛에 포함할 카테고리를 선택하세요 (복수 선택 가능)</div>
+        <div id="roulette-category-filters" class="flex flex-wrap justify-center gap-2"></div>
+        <div class="flex items-center gap-2">
+          <button
+            type="button"
+            onclick="toggleAllRouletteCategories(true)"
+            class="px-3 py-1 rounded-lg bg-stone-100 hover:bg-stone-200 text-stone-700 text-[11px] font-bold transition"
+          >
+            전체 선택
+          </button>
+          <button
+            type="button"
+            onclick="toggleAllRouletteCategories(false)"
+            class="px-3 py-1 rounded-lg bg-stone-100 hover:bg-stone-200 text-stone-700 text-[11px] font-bold transition"
+          >
+            선택 해제
+          </button>
+        </div>
+      </div>
+
+      <!-- 룰렛 캔버스 -->
+      <div class="flex flex-col items-center">
+        <div class="relative w-72 h-72 sm:w-80 sm:h-80 flex items-center justify-center">
+          <!-- 상단 화살표 포인터 -->
+          <div class="roulette-pointer absolute -top-2 left-1/2 -translate-x-1/2 z-10"></div>
+          <!-- 룰렛 캔버스 -->
+          <canvas id="roulette-canvas" class="w-full h-full rounded-full shadow-lg border-4 border-stone-900"></canvas>
+          <!-- 중앙 장식 원 -->
+          <div class="w-10 h-10 rounded-full bg-white border-4 border-stone-900 shadow absolute z-10 flex items-center justify-center">
+            <i class="fa-solid fa-star text-orange-500 text-xs"></i>
+          </div>
+        </div>
+
+        <!-- 결과 표시 박스 -->
+        <div id="roulette-result-box" class="mt-6 w-full max-w-md min-h-[76px] rounded-2xl bg-orange-50 border border-orange-200 px-5 py-4 text-center flex flex-col items-center justify-center">
+          <p class="text-xs font-medium text-orange-600" id="roulette-result-label">룰렛을 돌려 오늘의 메뉴를 정해보세요</p>
+          <p class="text-lg sm:text-xl font-black text-stone-900 mt-0.5" id="roulette-result-name">두근두근...</p>
+        </div>
+
+        <!-- 돌리기 버튼 -->
+        <div class="mt-5 flex flex-wrap justify-center gap-3">
+          <button
+            id="spin-btn"
+            onclick="spinRoulette()"
+            class="spin-btn px-8 py-3.5 rounded-2xl text-white font-black text-base flex items-center gap-2"
+          >
+            <i class="fa-solid fa-rotate"></i>
+            <span>룰렛 돌리기!</span>
+          </button>
+          <a
+            id="result-map-link"
+            href="#"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="hidden px-5 py-3.5 rounded-2xl bg-stone-900 hover:bg-stone-800 text-white font-bold text-sm flex items-center gap-2 transition"
+          >
+            <i class="fa-solid fa-location-dot text-orange-400"></i>
+            <span>주변 맛집 검색</span>
+          </a>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- 푸터 -->
+  <footer class="border-t border-orange-100 py-6 px-4 text-center text-xs text-stone-400">
+    <p>오늘 뭐 먹지? · 매일 날짜(KST)에 맞춰 새로운 4개 메뉴가 자동 선정됩니다.</p>
+  </footer>
+
+  <!-- 토스트 알림 -->
+  <div id="toast" class="hidden fixed bottom-6 left-1/2 -translate-x-1/2 bg-stone-900 text-white px-5 py-2.5 rounded-full shadow-xl text-xs font-bold z-50"></div>
+
+  <script>
+    // ==========================================
+    // 1. 카테고리 및 메뉴 데이터베이스
+    //    (각 카테고리별 8개 이상 보유 -> 매일 4개씩 자동 선정)
+    // ==========================================
+    const FOOD_CATEGORIES = [
+      { id: 'korean', name: '한식', emoji: '🍚', color: '#ea580c' },
+      { id: 'chinese', name: '중식', emoji: '🥟', color: '#dc2626' },
+      { id: 'western', name: '양식', emoji: '🍝', color: '#ca8a04' },
+      { id: 'japanese', name: '일식', emoji: '🍣', color: '#0284c7' },
+      { id: 'snack', name: '분식', emoji: '🍢', color: '#e11d48' },
+      { id: 'asian', name: '아시안·기타', emoji: '🍜', color: '#059669' }
+    ];
+
+    const MENU_DB = {
+      korean: [
+        { name: '김치찌개', desc: '얼큰하고 깊은 맛의 국민 찌개', tag: '따끈한 국물', img: 'https://images.unsplash.com/photo-1583224964978-2257b960c3d3?auto=format&fit=crop&w=600&q=80' },
+        { name: '제육볶음', desc: '매콤달콤 불향 가득한 밥도둑', tag: '든든한 한끼', img: 'https://images.unsplash.com/photo-1544025162-d76694265947?auto=format&fit=crop&w=600&q=80' },
+        { name: '된장찌개', desc: '구수하고 편안한 집밥 정석', tag: '속 편한 식사', img: 'https://images.unsplash.com/photo-1617093727343-374698b1b08d?auto=format&fit=crop&w=600&q=80' },
+        { name: '비빔밥', desc: '신선한 나물과 고추장의 조화', tag: '건강식', img: 'https://images.unsplash.com/photo-1553163147-622ab57be1c7?auto=format&fit=crop&w=600&q=80' },
+        { name: '불고기', desc: '달콤짭짤 부드러운 소고기 요리', tag: '호불호 없음', img: 'https://images.unsplash.com/photo-1615937657715-bc7b4b7962c1?auto=format&fit=crop&w=600&q=80' },
+        { name: '순대국밥', desc: '진한 육수에 듬뿍 들어간 순대', tag: '해장·든든', img: 'https://images.unsplash.com/photo-1547592166-23ac45744acd?auto=format&fit=crop&w=600&q=80' },
+        { name: '닭갈비', desc: '매콤한 양념과 채소, 볶음밥까지', tag: '매콤달콤', img: 'https://images.unsplash.com/photo-1604908176997-125f25cc6f3d?auto=format&fit=crop&w=600&q=80' },
+        { name: '냉면', desc: '살얼음 육수로 시원하게 한 그릇', tag: '시원한 면', img: 'https://images.unsplash.com/photo-1569718212165-3a8278d5f624?auto=format&fit=crop&w=600&q=80' }
+      ],
+      chinese: [
+        { name: '짜장면', desc: '고소한 춘장과 쫄깃한 면발', tag: '중식 클래식', img: 'https://images.unsplash.com/photo-1552611052-33e04de081de?auto=format&fit=crop&w=600&q=80' },
+        { name: '짬뽕', desc: '불향 가득 해물 얼큰 국물', tag: '얼큰한 맛', img: 'https://images.unsplash.com/photo-1569718212165-3a8278d5f624?auto=format&fit=crop&w=600&q=80' },
+        { name: '탕수육', desc: '바삭한 튀김과 새콤달콤 소스', tag: '겉바속촉', img: 'https://images.unsplash.com/photo-1525755662778-989d0524087e?auto=format&fit=crop&w=600&q=80' },
+        { name: '마라탕', desc: '얼얼하고 중독성 강한 맞춤 탕', tag: '트렌디', img: 'https://images.unsplash.com/photo-1582878836629-29b7ad1cdc43?auto=format&fit=crop&w=600&q=80' },
+        { name: '볶음밥', desc: '고슬고슬한 계란과 짜장 소스', tag: '간편·든든', img: 'https://images.unsplash.com/photo-1603133872878-684f208fb84b?auto=format&fit=crop&w=600&q=80' },
+        { name: '꿔바로우', desc: '쫀득한 찹쌀 튀김옷과 달콤 소스', tag: '인기 사이드', img: 'https://images.unsplash.com/photo-1563245372-f21724e3856d?auto=format&fit=crop&w=600&q=80' },
+        { name: '양꼬치', desc: '쯔란 듬뿍 찍어 먹는 숯불 꼬치', tag: '저녁 추천', img: 'https://images.unsplash.com/photo-1555939594-58d7cb561ad1?auto=format&fit=crop&w=600&q=80' },
+        { name: '마파두부', desc: '부드러운 두부와 매콤한 고기 소스', tag: '밥도둑', img: 'https://images.unsplash.com/photo-1541696432-82c6da8ce7bf?auto=format&fit=crop&w=600&q=80' }
+      ],
+      western: [
+        { name: '크림 파스타', desc: '부드럽고 고소한 까르보나라 풍미', tag: '인기 양식', img: 'https://images.unsplash.com/photo-1612874742237-6526221588e3?auto=format&fit=crop&w=600&q=80' },
+        { name: '토마토 파스타', desc: '상큼한 토마토와 바질의 조화', tag: '클래식', img: 'https://images.unsplash.com/photo-1563379926898-05f4575a45d8?auto=format&fit=crop&w=600&q=80' },
+        { name: '수제버거', desc: '육즙 가득 패티와 신선한 채소', tag: '간편·만족', img: 'https://images.unsplash.com/photo-1568901346375-23c9450c58cd?auto=format&fit=crop&w=600&q=80' },
+        { name: '피자', desc: '쭉 늘어나는 치즈와 풍성한 토핑', tag: '함께 먹기', img: 'https://images.unsplash.com/photo-1513104890138-7c749659a591?auto=format&fit=crop&w=600&q=80' },
+        { name: '스테이크', desc: '겉은 바삭하고 속은 촉촉한 한 덩이', tag: '특별한 날', img: 'https://images.unsplash.com/photo-1600891964092-4316c288032e?auto=format&fit=crop&w=600&q=80' },
+        { name: '리조또', desc: '꾸덕한 소스가 밴 이탈리안 쌀 요리', tag: '부드러움', img: 'https://images.unsplash.com/photo-1476124369491-e7addf5db371?auto=format&fit=crop&w=600&q=80' },
+        { name: '오믈렛', desc: '폭신한 계란 이불과 볶음밥', tag: '브런치', img: 'https://images.unsplash.com/photo-1525351484163-7529414344d8?auto=format&fit=crop&w=600&q=80' },
+        { name: '감바스', desc: '마늘향 올리브유에 볶은 새우', tag: '빵과 찰떡', img: 'https://images.unsplash.com/photo-1565557623262-b51c2513a641?auto=format&fit=crop&w=600&q=80' }
+      ],
+      japanese: [
+        { name: '초밥', desc: '신선한 회와 새콤달콤 샤리', tag: '깔끔한 한끼', img: 'https://images.unsplash.com/photo-1579871494447-9811cf80d66c?auto=format&fit=crop&w=600&q=80' },
+        { name: '돈가스', desc: '바삭한 튀김옷과 두툼한 등심', tag: '겉바속촉', img: 'https://images.unsplash.com/photo-1604908176997-125f25cc6f3d?auto=format&fit=crop&w=600&q=80' },
+        { name: '라멘', desc: '진한 돈코츠 육수와 반숙 계란', tag: '깊은 국물', img: 'https://images.unsplash.com/photo-1557872943-16a5ac26437e?auto=format&fit=crop&w=600&q=80' },
+        { name: '연어덮밥', desc: '입안에서 녹는 생연어와 양파', tag: '사케동', img: 'https://images.unsplash.com/photo-1546069901-ba9599a7e63c?auto=format&fit=crop&w=600&q=80' },
+        { name: '우동', desc: '탱글한 면발과 깔끔한 가쓰오 국물', tag: '따뜻함', img: 'https://images.unsplash.com/photo-1618841557871-b4662fbf0cb3?auto=format&fit=crop&w=600&q=80' },
+        { name: '카레라이스', desc: '진하게 끓여낸 일본식 카레', tag: '부드러움', img: 'https://images.unsplash.com/photo-1565557623262-b51c2513a641?auto=format&fit=crop&w=600&q=80' },
+        { name: '소바', desc: '고소한 메밀면과 시원한 쯔유', tag: '담백함', img: 'https://images.unsplash.com/photo-1569718212165-3a8278d5f624?auto=format&fit=crop&w=600&q=80' },
+        { name: '규동', desc: '달콤한 간장 소불고기 덮밥', tag: '빠른 한끼', img: 'https://images.unsplash.com/photo-1512058564366-18510be2db19?auto=format&fit=crop&w=600&q=80' }
+      ],
+      snack: [
+        { name: '떡볶이', desc: '매콤달콤 쫄깃한 국민 간식', tag: '매콤한 맛', img: 'https://images.unsplash.com/photo-1590301157890-4810ed352733?auto=format&fit=crop&w=600&q=80' },
+        { name: '김밥', desc: '속 재료 가득한 든든한 한 줄', tag: '간편식', img: 'https://images.unsplash.com/photo-1553163147-622ab57be1c7?auto=format&fit=crop&w=600&q=80' },
+        { name: '순대', desc: '따뜻하게 쪄낸 찰순대와 소금', tag: '찰떡궁합', img: 'https://images.unsplash.com/photo-1504674900247-0877df9cc836?auto=format&fit=crop&w=600&q=80' },
+        { name: '라면', desc: '꼬들꼬들 면발과 계란 한 알', tag: '언제나 정답', img: 'https://images.unsplash.com/photo-1569718212165-3a8278d5f624?auto=format&fit=crop&w=600&q=80' },
+        { name: '모둠튀김', desc: '바삭한 김말이·오징어·야채 튀김', tag: '떡볶이 짝꿍', img: 'https://images.unsplash.com/photo-1626645738196-c2a7c87a8f58?auto=format&fit=crop&w=600&q=80' },
+        { name: '쫄면', desc: '새콤매콤 양념장과 탱글한 면', tag: '입맛 돋움', img: 'https://images.unsplash.com/photo-1552611052-33e04de081de?auto=format&fit=crop&w=600&q=80' },
+        { name: '어묵탕', desc: '추운 날 몸을 녹이는 꼬치 어묵', tag: '시원한 국물', img: 'https://images.unsplash.com/photo-1547592166-23ac45744acd?auto=format&fit=crop&w=600&q=80' },
+        { name: '라볶이', desc: '라면과 떡볶이의 완벽한 만남', tag: '푸짐함', img: 'https://images.unsplash.com/photo-1582878836629-29b7ad1cdc43?auto=format&fit=crop&w=600&q=80' }
+      ],
+      asian: [
+        { name: '쌀국수', desc: '향긋하고 담백한 베트남 육수', tag: '속 편함', img: 'https://images.unsplash.com/photo-1582878836629-29b7ad1cdc43?auto=format&fit=crop&w=600&q=80' },
+        { name: '팟타이', desc: '달콤짭짤 태국식 볶음 쌀국수', tag: '감칠맛', img: 'https://images.unsplash.com/photo-1559314809-0d155014e29e?auto=format&fit=crop&w=600&q=80' },
+        { name: '분짜', desc: '숯불 돼지고기와 새콤한 소스', tag: '상큼함', img: 'https://images.unsplash.com/photo-1546069901-ba9599a7e63c?auto=format&fit=crop&w=600&q=80' },
+        { name: '타코', desc: '또띠아에 고기와 살사 소스 듬뿍', tag: '이색 메뉴', img: 'https://images.unsplash.com/photo-1565299585323-38d6b0865b47?auto=format&fit=crop&w=600&q=80' },
+        { name: '인도 커리', desc: '향신료 가득한 커리와 따뜻한 난', tag: '풍미 가득', img: 'https://images.unsplash.com/photo-1565557623262-b51c2513a641?auto=format&fit=crop&w=600&q=80' },
+        { name: '나시고렝', desc: '감칠맛 폭발 인도네시아 볶음밥', tag: '든든함', img: 'https://images.unsplash.com/photo-1603133872878-684f208fb84b?auto=format&fit=crop&w=600&q=80' },
+        { name: '반미 샌드위치', desc: '바삭한 바게트 속 고기와 고수', tag: '간편식', img: 'https://images.unsplash.com/photo-1509722747041-616f39b57569?auto=format&fit=crop&w=600&q=80' },
+        { name: '케밥', desc: '구운 고기와 소스를 말아낸 한 끼', tag: '이국적', img: 'https://images.unsplash.com/photo-1529006557810-274b9b2fc783?auto=format&fit=crop&w=600&q=80' }
+      ]
+    };
+
+    const ROULETTE_COLORS = [
+      '#f97316', '#ef4444', '#eab308', '#22c55e',
+      '#06b6d4', '#3b82f6', '#8b5cf6', '#ec4899'
+    ];
+
+    // 상태 변수
+    let activeCategoryId = 'korean';
+    let selectedRouletteCategories = new Set(FOOD_CATEGORIES.map(c => c.id));
+    let seedOffset = 0;
+    let currentRotation = 0;
+    let isSpinning = false;
+    let rouletteItems = [];
+
+    // ==========================================
+    // 2. 날짜 기반 시드 랜덤 (매일 자동으로 다른 4개 선정)
+    // ==========================================
+    function getKstDateInfo() {
+      const now = new Date();
+      const parts = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Asia/Seoul',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit'
+      }).formatToParts(now);
+      const map = {};
+      parts.forEach(p => map[p.type] = p.value);
+      const iso = `${map.year}-${map.month}-${map.day}`;
+      const display = now.toLocaleDateString('ko-KR', {
+        timeZone: 'Asia/Seoul',
+        year: 'numeric',
+        month: 'long',
+        day: 'numeric',
+        weekday: 'long'
+      });
+      // YYYYMMDD 정수를 시드로 사용
+      const seed = parseInt(`${map.year}${map.month}${map.day}`, 10);
+      return { iso, display, seed };
+    }
+
+    // 결정론적 의사난수 생성기 (Mulberry32)
+    function createSeededRandom(seed) {
+      let a = seed >>> 0;
+      return function () {
+        a |= 0;
+        a = (a + 0x6D2B79F5) | 0;
+        let t = Math.imul(a ^ (a >>> 15), 1 | a);
+        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      };
+    }
+
+    function pickDailyFour(catId) {
+      const list = MENU_DB[catId] || [];
+      const { seed } = getKstDateInfo();
+      const catHash = catId.split('').reduce((acc, ch) => acc + ch.charCodeAt(0), 0);
+      const rand = createSeededRandom(seed + catHash * 97 + seedOffset * 1337);
+      const copy = [...list];
+      for (let i = copy.length - 1; i > 0; i--) {
+        const j = Math.floor(rand() * (i + 1));
+        [copy[i], copy[j]] = [copy[j], copy[i]];
+      }
+      return copy.slice(0, 4);
+    }
+
+    // 이미지 로드 실패 시 깔끔한 대체 이미지 URL
+    // (사진 제거 버전에 맞춰 미사용)
+
+    // ==========================================
+    // 3. UI 렌더링 (카테고리 탭 + 메뉴 카드 4개)
+    // ==========================================
+    function renderTabs() {
+      const tabsEl = document.getElementById('category-tabs');
+      tabsEl.innerHTML = FOOD_CATEGORIES.map(cat => {
+        const isActive = cat.id === activeCategoryId;
+        const cls = isActive
+          ? 'bg-stone-900 text-white shadow-sm border-stone-900'
+          : 'bg-white text-stone-700 border-orange-100 hover:bg-orange-50';
+        return `
+          <button
+            role="tab"
+            aria-selected="${isActive}"
+            onclick="selectCategory('${cat.id}')"
+            class="shrink-0 px-4 py-2.5 rounded-2xl border text-sm font-bold flex items-center gap-1.5 transition ${cls}"
+          >
+            <span>${cat.emoji}</span>
+            <span>${cat.name}</span>
+          </button>
+        `;
+      }).join('');
+    }
+
+    function renderMenuGrid() {
+      const grid = document.getElementById('menu-grid');
+      const items = pickDailyFour(activeCategoryId);
+      const cat = FOOD_CATEGORIES.find(c => c.id === activeCategoryId);
+
+      grid.innerHTML = items.map((item, idx) => `
+        <article class="menu-card bg-white rounded-2xl border border-orange-100 p-5 flex flex-col justify-between gap-4">
+          <div class="space-y-2.5">
+            <div class="flex items-center justify-between gap-2">
+              <span class="px-2.5 py-0.5 rounded-full bg-stone-900 text-white text-[11px] font-bold">
+                추천 ${idx + 1}
+              </span>
+              <span class="px-2 py-0.5 rounded-md bg-orange-50 text-orange-700 text-[11px] font-bold">
+                ${item.tag}
+              </span>
+            </div>
+            <div class="flex items-center gap-2 pt-1">
+              <span class="text-2xl" aria-hidden="true">${cat ? cat.emoji : '🍽️'}</span>
+              <h3 class="text-lg font-black text-stone-900">${item.name}</h3>
+            </div>
+            <p class="text-xs text-stone-500 leading-relaxed">${item.desc}</p>
+          </div>
+          <a
+            href="https://map.naver.com/p/search/${encodeURIComponent(item.name)}"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="w-full py-2.5 rounded-xl bg-stone-100 hover:bg-orange-500 hover:text-white text-stone-700 text-xs font-bold text-center transition flex items-center justify-center gap-1.5"
+          >
+            <i class="fa-solid fa-location-dot"></i>
+            <span>${cat ? cat.name : ''} 맛집 찾기</span>
+          </a>
+        </article>
+      `).join('');
+    }
+
+    function selectCategory(catId) {
+      activeCategoryId = catId;
+      renderTabs();
+      renderMenuGrid();
+    }
+
+    function shuffleTodayMenu() {
+      seedOffset += 1;
+      renderMenuGrid();
+      setupRouletteItems();
+      showToast('다른 메뉴 4개로 새로 추천했어요! 룰렛도 갱신되었습니다.');
+    }
+
+    // ==========================================
+    // 4. 랜덤 룰렛 (카테고리 다중 선택 & Canvas 회전)
+    // ==========================================
+    function renderRouletteCategoryFilters() {
+      const container = document.getElementById('roulette-category-filters');
+      if (!container) return;
+      container.innerHTML = FOOD_CATEGORIES.map(cat => {
+        const isSelected = selectedRouletteCategories.has(cat.id);
+        const cls = isSelected
+          ? 'bg-orange-500 text-white border-orange-500 shadow-sm'
+          : 'bg-white text-stone-600 border-stone-200 hover:bg-stone-50';
+        return `
+          <button
+            type="button"
+            onclick="toggleRouletteCategory('${cat.id}')"
+            class="px-3.5 py-1.5 rounded-full border text-xs font-bold flex items-center gap-1.5 transition ${cls}"
+          >
+            <span>${cat.emoji}</span>
+            <span>${cat.name}</span>
+          </button>
+        `;
+      }).join('');
+    }
+
+    function toggleRouletteCategory(catId) {
+      if (isSpinning) return;
+      if (selectedRouletteCategories.has(catId)) {
+        if (selectedRouletteCategories.size === 1) {
+          showToast('최소 1개 이상의 카테고리를 선택해야 합니다.');
+          return;
+        }
+        selectedRouletteCategories.delete(catId);
+      } else {
+        selectedRouletteCategories.add(catId);
+      }
+      renderRouletteCategoryFilters();
+      setupRouletteItems();
+    }
+
+    function toggleAllRouletteCategories(selectAll) {
+      if (isSpinning) return;
+      if (selectAll) {
+        selectedRouletteCategories = new Set(FOOD_CATEGORIES.map(c => c.id));
+      } else {
+        selectedRouletteCategories = new Set([activeCategoryId]);
+        showToast('최소 1개(현재 카테고리)는 유지됩니다.');
+      }
+      renderRouletteCategoryFilters();
+      setupRouletteItems();
+    }
+
+    function setupRouletteItems() {
+      const pool = [];
+      FOOD_CATEGORIES.forEach(c => {
+        if (selectedRouletteCategories.has(c.id)) {
+          pickDailyFour(c.id).forEach(m => pool.push(m.name));
+        }
+      });
+      rouletteItems = pool;
+      drawRoulette();
+    }
+
+    function drawRoulette() {
+      const canvas = document.getElementById('roulette-canvas');
+      if (!canvas) return;
+      const rect = canvas.getBoundingClientRect();
+      const size = Math.max(240, Math.round(rect.width || 300));
+      const dpr = window.devicePixelRatio || 1;
+      canvas.width = size * dpr;
+      canvas.height = size * dpr;
+
+      const ctx = canvas.getContext('2d');
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      const cx = size / 2;
+      const cy = size / 2;
+      const radius = size / 2;
+      const count = rouletteItems.length;
+      const arc = (Math.PI * 2) / count;
+
+      ctx.clearRect(0, 0, size, size);
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(currentRotation);
+
+      for (let i = 0; i < count; i++) {
+        const startAngle = i * arc;
+        const endAngle = startAngle + arc;
+
+        // 부채꼴 배경
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.arc(0, 0, radius, startAngle, endAngle);
+        ctx.closePath();
+        ctx.fillStyle = ROULETTE_COLORS[i % ROULETTE_COLORS.length];
+        ctx.fill();
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        // 메뉴 이름 텍스트
+        ctx.save();
+        ctx.rotate(startAngle + arc / 2);
+        ctx.textAlign = 'right';
+        ctx.fillStyle = '#ffffff';
+        let fontSize = 13;
+        if (count <= 4) fontSize = 16;
+        else if (count <= 8) fontSize = 13;
+        else if (count <= 12) fontSize = 11;
+        else fontSize = 9;
+        ctx.font = `bold ${fontSize}px "Noto Sans KR", sans-serif`;
+        ctx.fillText(rouletteItems[i], radius - 14, Math.round(fontSize * 0.35));
+        ctx.restore();
+      }
+      ctx.restore();
+    }
+
+    function spinRoulette() {
+      if (isSpinning || rouletteItems.length === 0) return;
+      isSpinning = true;
+
+      const spinBtn = document.getElementById('spin-btn');
+      const mapLink = document.getElementById('result-map-link');
+      const resultLabel = document.getElementById('roulette-result-label');
+      const resultName = document.getElementById('roulette-result-name');
+
+      spinBtn.disabled = true;
+      mapLink.classList.add('hidden');
+      resultLabel.innerText = '돌아가는 중...';
+      resultName.innerText = '오늘의 메뉴는?!';
+
+      const startRotation = currentRotation;
+      // 5~8바퀴 + 랜덤 각도
+      const extraTurns = (5 + Math.random() * 3) * Math.PI * 2;
+      const targetRotation = startRotation + extraTurns;
+      const duration = 3600;
+      const startTime = performance.now();
+
+      function animate(now) {
+        const elapsed = now - startTime;
+        const t = Math.min(1, elapsed / duration);
+        // easeOutCubic 감속
+        const eased = 1 - Math.pow(1 - t, 3);
+        currentRotation = startRotation + (targetRotation - startRotation) * eased;
+        drawRoulette();
+
+        if (t < 1) {
+          requestAnimationFrame(animate);
+        } else {
+          // 12시 방향(포인터 위치: -90도 = 1.5 * PI)에 걸린 항목 계산
+          const count = rouletteItems.length;
+          const arc = (Math.PI * 2) / count;
+          const normalized = ((Math.PI * 1.5 - currentRotation) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2);
+          const winningIndex = Math.floor(normalized / arc) % count;
+          const picked = rouletteItems[winningIndex];
+
+          resultLabel.innerText = '🎉 오늘의 당첨 메뉴!';
+          resultName.innerText = picked;
+          mapLink.href = `https://map.naver.com/p/search/${encodeURIComponent(picked)}`;
+          mapLink.classList.remove('hidden');
+
+          isSpinning = false;
+          spinBtn.disabled = false;
+          showToast(`오늘의 추천 메뉴는 [${picked}] 입니다!`);
+        }
+      }
+
+      requestAnimationFrame(animate);
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.innerText = msg;
+      el.classList.remove('hidden');
+      setTimeout(() => el.classList.add('hidden'), 2500);
+    }
+
+    // 초기화
+    window.addEventListener('DOMContentLoaded', () => {
+      const { display } = getKstDateInfo();
+      document.getElementById('today-date').innerText = display;
+      renderTabs();
+      renderMenuGrid();
+      renderRouletteCategoryFilters();
+      setupRouletteItems();
+    });
+
+    window.addEventListener('resize', () => {
+      drawRoulette();
+    });
+  </script>
+</body>
+</html>
